@@ -1,0 +1,63 @@
+name: Build Reloc IPA
+
+on:
+  push:
+    branches: [ "main" ]
+    tags: [ "v*" ]
+  workflow_dispatch: # 允许在 GitHub Actions 页面手动点击运行
+
+env:
+  PROJECT_NAME: Reloc.xcodeproj # 如果是 CocoaPods 项目，改为 Reloc.xcworkspace 并调整下方 -project 为 -workspace
+  SCHEME_NAME: Reloc            # 请确保与 Xcode 中的 Scheme 名称一致
+  IPA_NAME: Reloc.ipa
+
+jobs:
+  build:
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Build unsigned .app
+        run: |
+          xcodebuild clean build \
+            -project "${PROJECT_NAME}" \
+            -scheme "${SCHEME_NAME}" \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Package IPA
+        run: |
+          APP_PATH=$(find build/Build/Products/Release-iphoneos -name "*.app" -maxdepth 1 | head -n 1)
+          if [ -z "$APP_PATH" ]; then
+            echo "Error: .app file not found!"
+            exit 1
+          fi
+          mkdir -p Payload
+          cp -r "$APP_PATH" Payload/
+          zip -r "${IPA_NAME}" Payload
+
+      - name: Upload IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Reloc-IPA
+          path: ${{ env.IPA_NAME }}
+          retention-days: 14
+
+      - name: Create Release (on Tag push)
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ env.IPA_NAME }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
