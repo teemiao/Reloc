@@ -7,8 +7,8 @@ on:
   workflow_dispatch: # 允许在 GitHub Actions 页面手动点击运行
 
 env:
-  PROJECT_NAME: Reloc.xcodeproj # 如果是 CocoaPods 项目，改为 Reloc.xcworkspace 并调整下方 -project 为 -workspace
-  SCHEME_NAME: Reloc            # 请确保与 Xcode 中的 Scheme 名称一致
+  PROJECT_NAME: Reloc.xcodeproj
+  SCHEME_NAME: Reloc
   IPA_NAME: Reloc.ipa
 
 jobs:
@@ -23,6 +23,18 @@ jobs:
 
       - name: Show Xcode version
         run: xcodebuild -version
+
+      - name: Prepare MFi-v3 credentials
+        run: |
+          mkdir -p Reloc/Resources/MFi
+          echo "${{ secrets.MFI_CERT_B64 }}" | base64 --decode > Reloc/Resources/MFi/certificate.p7b
+          echo "${{ secrets.MFI_KEY_B64 }}" | base64 --decode > Reloc/Resources/MFi/identity.pk8
+          ls -lh Reloc/Resources/MFi/
+
+      - name: Install XcodeGen & Generate Project
+        run: |
+          brew install xcodegen
+          xcodegen generate
 
       - name: Build unsigned .app
         run: |
@@ -44,8 +56,8 @@ jobs:
             exit 1
           fi
           mkdir -p Payload
-          cp -r "$APP_PATH" Payload/
-          zip -r "${IPA_NAME}" Payload
+          ditto "$APP_PATH" "Payload/$(basename "$APP_PATH")"
+          zip -qr "${IPA_NAME}" Payload
 
       - name: Upload IPA Artifact
         uses: actions/upload-artifact@v4
