@@ -142,10 +142,12 @@ public enum NMEAGenerator {
         let safeHDOP = hdop.isFinite ? max(0.1, hdop) : 0.5
         let hdopStr = String(format: "%.1f", safeHDOP)
         let rawAltitude = location.altitude.isFinite ? min(50_000.0, max(-500.0, location.altitude)) : 10.0
-        let safeAltitude = abs(rawAltitude) < 0.05 ? 0.0 : rawAltitude
+        let roundedAlt = (rawAltitude * 10.0).rounded() / 10.0
+        let safeAltitude = roundedAlt == 0.0 ? 0.0 : roundedAlt
         let altitudeStr = String(format: "%.1f", safeAltitude)
         let rawGeoid = geoidSeparation.isFinite ? min(150.0, max(-150.0, geoidSeparation)) : 0.0
-        let cleanGeoid = abs(rawGeoid) < 0.05 ? 0.0 : rawGeoid
+        let roundedGeoid = (rawGeoid * 10.0).rounded() / 10.0
+        let cleanGeoid = roundedGeoid == 0.0 ? 0.0 : roundedGeoid
         let geoidStr = String(format: "%.1f", cleanGeoid)
         let speedStr = String(format: "%.1f", max(0.0, location.speedKnots.isFinite ? location.speedKnots : 0.0))
         var courseNorm = location.courseDegrees.isFinite
