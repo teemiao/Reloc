@@ -23,6 +23,7 @@ public final class BackgroundKeepAlive: NSObject, CLLocationManagerDelegate {
     private var keepTransientTaskActive = false
     private var observersInstalled = false
     private var hasRequestedAlwaysUpgrade = false
+    private var nudgeGeneration: UInt64 = 0
     private var lastAuthStatus: CLAuthorizationStatus?
     private var lastRefreshToggleAt: TimeInterval = 0
     private var lastLocationCallbackAt: TimeInterval = 0
@@ -114,13 +115,15 @@ public final class BackgroundKeepAlive: NSObject, CLLocationManagerDelegate {
             startBackgroundLocation(forceRestart: false)
             return
         }
+        nudgeGeneration &+= 1
+        let gen = nudgeGeneration
         startBackgroundActivitySessionIfAvailable()
         locationManager.allowsBackgroundLocationUpdates = true
         locationManager.pausesLocationUpdatesAutomatically = false
         locationManager.showsBackgroundLocationIndicator = showsBackgroundIndicator
         locationManager.desiredAccuracy = kCLLocationAccuracyBest
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
-            guard let self, self.isActive, self.locationSubscriptionActive else { return }
+            guard let self, self.isActive, self.locationSubscriptionActive, self.nudgeGeneration == gen else { return }
             let currentStatus = self.locationManager.authorizationStatus
             guard currentStatus == .authorizedAlways || currentStatus == .authorizedWhenInUse else { return }
             self.locationManager.desiredAccuracy = kCLLocationAccuracyBestForNavigation
@@ -140,6 +143,7 @@ public final class BackgroundKeepAlive: NSObject, CLLocationManagerDelegate {
             nudgeLocationSubscription()
             return
         }
+        nudgeGeneration &+= 1
         renewBackgroundTask(name: "Reloc.LocationPulse")
         locationManager.stopUpdatingLocation()
         isLocationUpdating = false
@@ -175,6 +179,7 @@ public final class BackgroundKeepAlive: NSObject, CLLocationManagerDelegate {
         locationSubscriptionActive = false
         isLocationUpdating = false
         keepTransientTaskActive = false
+        nudgeGeneration &+= 1
         lastLocationCallbackAt = 0
         subscriptionActivatedAt = 0
         stopWatchdog()
@@ -263,6 +268,7 @@ public final class BackgroundKeepAlive: NSObject, CLLocationManagerDelegate {
     }
 
     private func startBackgroundLocation(forceRestart: Bool = false) {
+        nudgeGeneration &+= 1
         let status = locationManager.authorizationStatus
         if status == .notDetermined {
             locationManager.requestAlwaysAuthorization()
@@ -471,6 +477,11 @@ public final class BackgroundKeepAlive: NSObject, CLLocationManagerDelegate {
         guard let loc = locations.last else { return }
         Task { @MainActor in
             self.lastLocationCallbackAt = Self.monotonicNow
+            if self.isActive,
+               self.locationSubscriptionActive,
+               self.locationManager.desiredAccuracy != kCLLocationAccuracyBestForNavigation {
+                self.locationManager.desiredAccuracy = kCLLocationAccuracyBestForNavigation
+            }
             if !self.keepTransientTaskActive && self.backgroundTaskID != .invalid {
                 self.endBackgroundTask()
             }
