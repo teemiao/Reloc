@@ -244,8 +244,11 @@ static BOOL HasSignature(id receiver, NSString *name, NSString *result, NSArray<
         return nil;
     } @finally {
         // A failed initializer still releases every endpoint and descriptor it acquired.
-        // Successful instances retain an open socket until close/dealloc.
-        if (!initialized) [self close];
+        // Suppress asynchronous closed callbacks when initialization never completed.
+        if (!initialized) {
+            _eventHandler = nil;
+            [self close];
+        }
     }
 }
 
@@ -281,7 +284,10 @@ static BOOL HasSignature(id receiver, NSString *name, NSString *result, NSArray<
             }
             if (count < 0 && errno == EINTR) continue;
             if (count < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
-                if (RLVirtualMonotonicNow() < deadline) continue;
+                if (RLVirtualMonotonicNow() < deadline) {
+                    usleep(2000);
+                    continue;
+                }
             }
             failed = YES;
             break;
