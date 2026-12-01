@@ -376,7 +376,9 @@ public final class AccessoryLocationSession {
                     defer {
                         transport.close()
                         self.stateLock.lock()
-                        self.activeVirtualTransport = nil
+                        if self.activeVirtualTransport === transport {
+                            self.activeVirtualTransport = nil
+                        }
                         self.stateLock.unlock()
                     }
                     if cancelled { break }
@@ -589,8 +591,8 @@ public final class AccessoryLocationSession {
         defer {
             link.close()
             stateLock.lock()
-            activeLink = nil
-            activeSocket = nil
+            if activeLink === link { activeLink = nil }
+            if activeSocket === socket { activeSocket = nil }
             stateLock.unlock()
         }
 
@@ -703,7 +705,7 @@ public final class AccessoryLocationSession {
 
                     case 0xAA02: // RequestAuthenticationChallengeResponse
                         let challenges = fields.filter { $0.identifier == 0 }.map(\.data)
-                        guard challenges.count == 1 else {
+                        guard challenges.count == 1, !challenges[0].isEmpty else {
                             throw IAP2LinkError.protocolError("Invalid authentication challenge parameters")
                         }
                         let signature = try mfiSigner.signChallenge(challenges[0])
