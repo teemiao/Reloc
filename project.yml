@@ -62,7 +62,6 @@ targets:
         NSLocationAlwaysAndWhenInUseUsageDescription: Used during location injection to keep Reloc active in the background and prevent system suspension from dropping the simulated location.
         UIBackgroundModes:
           - location
-          - audio
         CFBundleURLTypes:
           - CFBundleURLName: dev.reloc.ios
             CFBundleURLSchemes:
