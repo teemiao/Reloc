@@ -236,11 +236,12 @@ public final class IAP2Link {
             let expectedNext = peerSequence &+ 1
             if packet.sequence == expectedNext {
                 peerSequence = packet.sequence
-                if packet.session != controlSession {
-                    throw IAP2LinkError.protocolError("Data received on unnegotiated session \(packet.session)")
+                if packet.session == controlSession {
+                    let assembled = try assembler.feed(packet.payload)
+                    messageQueue.append(contentsOf: assembled)
+                } else {
+                    emit("unnegotiated_session_ignored", ["session": Int(packet.session)])
                 }
-                let assembled = try assembler.feed(packet.payload)
-                messageQueue.append(contentsOf: assembled)
             }
             // Acknowledge last contiguous sequence; duplicate/out-of-order packets are suppressed.
             try acknowledge()
