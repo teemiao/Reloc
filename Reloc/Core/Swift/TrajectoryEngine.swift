@@ -1719,6 +1719,7 @@ public final class TrajectoryDriver: @unchecked Sendable {
             }
         }
 
+        var didTurnaround = false
         if stepMeters > 0 {
             var remainingStep = stepMeters
             var actualMovedMeters = 0.0
@@ -1743,7 +1744,10 @@ public final class TrajectoryDriver: @unchecked Sendable {
                         case .roundTrip:
                             distanceAlongPath = totalDistanceMeters
                             isReversing = true
-                            currentSpeedMps *= 0.45
+                            didTurnaround = true
+                            lateralOffsetMeters = 0.0
+                            currentSpeedMps = min(baseSpeedMps, 0.4)
+                            remainingStep = 0.0
                         case .loop:
                             if let maxLaps = targetLaps, lapCount >= maxLaps {
                                 distanceAlongPath = totalDistanceMeters
@@ -1784,8 +1788,11 @@ public final class TrajectoryDriver: @unchecked Sendable {
                         } else {
                             distanceAlongPath = 0.0
                             isReversing = false
+                            didTurnaround = true
+                            lateralOffsetMeters = 0.0
                             lapCount += 1
-                            currentSpeedMps *= 0.45
+                            currentSpeedMps = min(baseSpeedMps, 0.4)
+                            remainingStep = 0.0
                         }
                     }
                 }
@@ -1811,7 +1818,7 @@ public final class TrajectoryDriver: @unchecked Sendable {
         var lon = sample.longitude
         var alt = sample.altitude
 
-        if realisticMotionEnabled && !isCompleted {
+        if realisticMotionEnabled && !isCompleted && !didTurnaround {
             // Smooth perpendicular lateral GPS meander, gently damped in tight corners so curved
             // hand-drawn loops stay centered and never wobble outward against the turn tangent.
             let cornerCalm = upcomingTurnSpeedFactorLocked(lookAheadMeters: 12.0)
@@ -1843,7 +1850,7 @@ public final class TrajectoryDriver: @unchecked Sendable {
         )
         let curPt = RoutePoint(latitude: lat, longitude: lon, altitude: alt)
         let actualStepDist = RouteGeometry.distanceMeters(from: prevPt, to: curPt)
-        let useDisplacementKinematics = !isCompleted && !didTeleportLap && dt > 0.05 && actualStepDist >= 0.25
+        let useDisplacementKinematics = !isCompleted && !didTeleportLap && !didTurnaround && dt > 0.05 && actualStepDist >= 0.25
 
         let emittedSpeedMps: Double
         let emittedCourse: Double
